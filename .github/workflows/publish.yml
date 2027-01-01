@@ -1,0 +1,38 @@
+name: publish
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Get the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo KovaChat/Kova --pattern 'kova-*-web.tar.gz' --output web.tar.gz
+          gh attestation verify web.tar.gz --repo KovaChat/Kova --signer-workflow KovaChat/Kova/.github/workflows/release.yml
+          mkdir site
+          tar -xzf web.tar.gz -C site
+          test -f site/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: publish
+        uses: actions/deploy-pages@v5
