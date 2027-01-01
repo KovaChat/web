@@ -3,7 +3,7 @@ name: publish
 on:
   workflow_dispatch:
   schedule:
-    - cron: "23 4 * * *"
+    - cron: "23 * * * *"
 
 permissions:
   contents: read
@@ -15,7 +15,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    outputs:
+      newer: ${{ steps.compare.outputs.newer }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # GitHub turns a schedule off after 60 days without a commit, unless it is turned on again.
+      - run: gh workflow enable publish.yml --repo "$GITHUB_REPOSITORY"
+      - name: Compare the newest release with the site
+        id: compare
+        run: |
+          tag=$(gh release view --repo KovaChat/Kova --json tagName --jq .tagName)
+          page=$(curl -fsSL https://web.kova.alessiodam.dev/ || true)
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && grep -qF "content=\"${tag#v} (" <<< "$page"; then
+            echo "The site already has $tag."
+          else
+            echo "newer=true" >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
+    needs: check
+    if: needs.check.outputs.newer
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
